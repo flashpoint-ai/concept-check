@@ -10,3 +10,8 @@ next-env.d.ts
 # Custom brand themes stay out of git. Never commit a client's brand.
 public/themes/
 .env*
+
+# macOS and tooling
+.DS_Store
+AGENTS.md
+!.env.example
