@@ -2,17 +2,19 @@
 
 **Live demo:** [concept-check-public.vercel.app](https://concept-check-public.vercel.app) (demo mode, made-up data, no spend)
 
+<!-- tagline:start (edit docs/tagline.md in flashpoint-ai/mcp-examples) -->
+**[Flashpoint MCP](https://docs.flashpoint.ai):** Run surveys and real or synthetic respondent panels from any AI agent, with pay-per-call USDC.
+
+```bash
+claude mcp add --transport http flashpoint https://api.flashpoint.ai/mcp
+```
+<!-- tagline:end -->
+
 **Test event concepts with your target shoppers before you pitch them.** An agent reads what each market likes, tests 2 to 4 concepts, and tells you which one wins and why, all through the [Flashpoint MCP](https://docs.flashpoint.ai).
 
 It opens in **demo mode**: made-up data, no wallet, no network calls, no spend. You can deploy it and click through the whole flow in about two minutes.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fflashpoint-ai%2Fconcept-check&project-name=concept-check&repository-name=concept-check)
-
-**Add the Flashpoint MCP to Claude Code:**
-
-```bash
-claude mcp add --transport http flashpoint https://api.flashpoint.ai/mcp
-```
 
 > Demo data uses a fictional snack brand, "Crunchwell", and four example markets. None of it is a real brand, client, retailer or campaign.
 
