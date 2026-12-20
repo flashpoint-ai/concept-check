@@ -7,6 +7,7 @@ import type { Scenario } from "@/lib/scenario";
 import type { StepResult, StudyStep } from "@/lib/study";
 import type { Scorecard } from "@/lib/scorecard";
 import { ScorecardView } from "./scorecard-view";
+import { Credits, FlashpointMark } from "./credits";
 import { LocalTasteView } from "./local-view";
 import type { LocalTaste } from "@/lib/local";
 
@@ -65,7 +66,7 @@ export default function Home() {
   const jump = (el: HTMLElement | null) => {
     if (!el) return;
     const offset = (barRef.current?.offsetHeight ?? 0) + 24;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset, behavior: "smooth" });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset, behavior: "auto" });
   };
 
   const steps = stepsFor(scenario);
@@ -179,7 +180,7 @@ export default function Home() {
     <main>
       <nav className="kit-bar" ref={barRef}>
         <div className="kit-brand">
-          <span className="kit-dot" aria-hidden />
+          <FlashpointMark />
           Concept Check
         </div>
         <ol className="kit-jump" aria-label="Jump to a section">
@@ -381,6 +382,7 @@ export default function Home() {
       <footer>
         Built on the <a href="https://docs.flashpoint.ai">Flashpoint MCP</a>. Demo mode uses made-up data and makes no calls. Live mode never confirms a quote, launches ads or
         recruits real people for you.
+        <Credits repo="concept-check" />
       </footer>
       </section>
     </main>
