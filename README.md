@@ -47,6 +47,8 @@ That's it. The app runs in demo mode until you choose to go live.
 You need Node.js 20 or newer.
 
 ```bash
+git clone https://github.com/flashpoint-ai/concept-check.git
+cd concept-check
 npm install
 npm run dev
 ```
