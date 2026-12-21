@@ -6,6 +6,7 @@ process.env.MOCK_DELAY_MS = "0";
 import { runStep, STUDY_STEPS, buildBrief, type StudyInput } from "../lib/study";
 import { SAMPLE_BRIEF, SAMPLE_CONCEPTS } from "../data/concepts";
 import { SCENARIOS, DEFAULT_SCENARIO } from "../lib/scenarios";
+import { checkPanelArgs } from "../lib/mock";
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => {
@@ -70,6 +71,15 @@ for (const sc of SCENARIOS.filter((x) => x.id !== DEFAULT_SCENARIO.id)) {
   check(buildBrief("design", si).includes(sc.words.concepts) && !/pop-up/i.test(buildBrief("local", si)), `${sc.id}: briefs use its own words`);
   check(/Do NOT launch/.test(buildBrief("ads", si)) && /Do NOT confirm/.test(buildBrief("real", si)), `${sc.id}: still plan and quote only`);
 }
+
+
+// Panel actions were renamed (create_and_run -> synth_create_and_run, Dec 2026).
+let oldNameRejected = false;
+try { checkPanelArgs({ action: "create_and_run", name: "x", num_respondents: 10, research_objective: "x" }); } catch { oldNameRejected = true; }
+check(oldNameRejected, "panel rejects the old create_and_run action name");
+let newNameOk = true;
+try { checkPanelArgs({ action: "synth_create_and_run", name: "x", num_respondents: 10, research_objective: "x", survey_id: "s" }); } catch { newNameOk = false; }
+check(newNameOk, "panel accepts synth_create_and_run");
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

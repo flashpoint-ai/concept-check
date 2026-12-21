@@ -167,7 +167,7 @@ scripts/self-test.ts  runs the full flow in demo mode for every scenario (npm te
 
 ## Known gaps
 
-- The exact argument names for `demographics` (`location`) and `panel` (`action: "create_and_run"`, `size`, `survey_id`) come from the docs, not a live run yet. Check the MCP's `tools/list` before your first live run.
+- The exact argument names for `demographics` (`location`) and `panel` (`action: "synth_create_and_run"`, `name`, `num_respondents`, `research_objective`, `survey_id`; the action was called `synth_create_and_run` before Dec 2026) come from the docs, not a live run yet. Check the MCP's `tools/list` before your first live run.
 - It's not yet confirmed whether `tool_survey` accepts outside image URLs as `media_url`, or only images uploaded in the Flashpoint builder. If not, attach the pictures in the builder before fielding.
 
 Issues and pull requests are welcome.
