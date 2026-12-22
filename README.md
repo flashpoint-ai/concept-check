@@ -3,7 +3,7 @@
 **Live demo:** [concept-check-public.vercel.app](https://concept-check-public.vercel.app) (demo mode, made-up data, no spend)
 
 <!-- tagline:start (edit docs/tagline.md in flashpoint-ai/mcp-examples) -->
-**[Flashpoint MCP](https://docs.flashpoint.ai):** Run surveys and real or synthetic respondent panels from any AI agent, with pay-per-call USDC.
+**[Flashpoint MCP](https://docs.flashpoint.ai):** Survey real people from any AI agent, and pay per call in USDC.
 
 ```bash
 claude mcp add --transport http flashpoint https://api.flashpoint.ai/mcp
@@ -13,6 +13,8 @@ claude mcp add --transport http flashpoint https://api.flashpoint.ai/mcp
 **Test event concepts with your target shoppers before you pitch them.** An agent reads what each market likes, tests 2 to 4 concepts, and tells you which one wins and why, all through the [Flashpoint MCP](https://docs.flashpoint.ai).
 
 It opens in **demo mode**: made-up data, no wallet, no network calls, no spend. You can deploy it and click through the whole flow in about two minutes.
+
+![A scorecard for three made-up concepts, showing the winner and how people feel about each](docs/screenshot.png)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fflashpoint-ai%2Fconcept-check&project-name=concept-check&repository-name=concept-check)
 
