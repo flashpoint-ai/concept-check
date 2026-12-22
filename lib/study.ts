@@ -8,7 +8,7 @@
 //                the draft. Minutes, no recruiting. An early read, not the final answer.
 //   results   -> tool_survey scores each concept and returns a chart-ready scorecard
 //   real      -> tool_survey QUOTE to confirm the winner with real shoppers in the tour
-//                markets (Prolific or Dynata). Quote only. Nothing is charged.
+//                markets (Prolific or Dynata). Quote only. The call costs 0.50 USDC. Nobody is recruited.
 //   ads       -> chat (Flashpoint's research manager) plans a small Meta ad test of the
 //                top 2 concepts to measure what people actually click. Plan and quote only.
 //   deck      -> presentation turns the scorecard into slides for the client pitch
