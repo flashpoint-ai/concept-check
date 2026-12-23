@@ -8,15 +8,19 @@ import type { StepResult, StudyStep } from "@/lib/study";
 import type { Scorecard } from "@/lib/scorecard";
 import { ScorecardView } from "./scorecard-view";
 import { Credits, FlashpointMark } from "./credits";
+import { Handoff } from "./handoff";
+import { ReviewView } from "./review-view";
+import type { ConceptReviews } from "@/lib/review";
 import { LocalTasteView } from "./local-view";
 import type { LocalTaste } from "@/lib/local";
 
-type RunState = { conversationId?: string; surveyId?: string; scorecard?: Scorecard; localTaste?: LocalTaste };
-type Config = { mode: "mock" | "live"; imagesHosted: boolean; maxPerSession: number };
+type RunState = { conversationId?: string; surveyId?: string; scorecard?: Scorecard; localTaste?: LocalTaste; review?: ConceptReviews };
+type Config = { mode: "mock" | "live"; claudeMode: "mock" | "live"; imagesHosted: boolean; maxPerSession: number };
 type Safety = { label: string; tone: "safe" | "warn" };
 const SAFE = (label: string): Safety => ({ label, tone: "safe" });
 
 const STEPS: { id: StudyStep; title: string; button: string; help: string; tool: string; safety: Safety; optional?: boolean }[] = [
+  { id: "review", title: "Review the concepts", button: "Review", tool: "claude", help: "Claude checks each concept against your brief: what's clear, the biggest risk, similar real examples, and what to ask people. No scores and no winner.", safety: SAFE("No survey") },
   { id: "local", title: "Read the local taste", button: "Read markets", tool: "demographics + panel", help: "Before any concept: who lives in each market, what music and vibe they want, what makes them stop, and how they feel about in-store events.", safety: SAFE("No real people") },
   { id: "design", title: "Design the concept test", button: "Draft test", tool: "tool_survey", help: "Each concept is shown as a picture, rated, explained in their own words, then compared head to head. Nothing is sent.", safety: SAFE("Draft only") },
   { id: "synthetic", title: "Early read from synthetic shoppers", button: "Run synthetic", tool: "panel", help: "AI personas built to match your audience take the test in minutes. Good for a fast read and fixing the survey.", safety: SAFE("No real people") },
@@ -52,6 +56,7 @@ export default function Home() {
   const [surveyId, setSurveyId] = useState<string>();
   const [scorecard, setScorecard] = useState<Scorecard>();
   const [localTaste, setLocalTaste] = useState<LocalTaste>();
+  const [review, setReview] = useState<ConceptReviews>();
   const [cities, setCities] = useState(DEFAULT_SCENARIO.cities);
   const [results, setResults] = useState<Partial<Record<StudyStep, StepResult>>>({});
   const [busy, setBusy] = useState<StudyStep | null>(null);
@@ -113,6 +118,7 @@ export default function Home() {
     setSurveyId(undefined);
     setScorecard(undefined);
     setLocalTaste(undefined);
+    setReview(undefined);
     setError(null);
   };
 
@@ -131,7 +137,11 @@ export default function Home() {
   const doneIdx = steps.reduce((acc, s, i) => (results[s.id] ? i : acc), -1);
   const nextIdx = Math.min(doneIdx + 1, steps.length - 1);
 
-  async function run(step: StudyStep, state: RunState = { conversationId, surveyId, scorecard, localTaste }): Promise<RunState | null> {
+  const mode = config?.mode ?? "mock";
+  const claudeLive = config?.claudeMode === "live";
+  const keyOnly = claudeLive && mode === "mock";
+
+  async function run(step: StudyStep, state: RunState = { conversationId, surveyId, scorecard, localTaste, review }): Promise<RunState | null> {
     setBusy(step);
     setError(null);
     try {
@@ -148,11 +158,13 @@ export default function Home() {
       if (r.surveyId) setSurveyId(r.surveyId);
       if (r.scorecard) setScorecard(r.scorecard);
       if (r.localTaste) setLocalTaste(r.localTaste);
+      if (r.review) setReview(r.review);
       return {
         conversationId: r.conversationId ?? state.conversationId,
         surveyId: r.surveyId ?? state.surveyId,
         scorecard: r.scorecard ?? state.scorecard,
         localTaste: r.localTaste ?? state.localTaste,
+        review: r.review ?? state.review,
       };
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -166,7 +178,8 @@ export default function Home() {
     reset();
     setRunningAll(true);
     let state: RunState = {};
-    for (const s of steps) {
+    // With a Claude key and no Flashpoint wallet: the review, then the survey prompt to copy.
+    for (const s of keyOnly ? steps.filter((x) => x.id === "review" || x.id === "design") : steps) {
       const next = await run(s.id, state);
       if (!next) break;
       state = next;
@@ -174,7 +187,6 @@ export default function Home() {
     setRunningAll(false);
   }
 
-  const mode = config?.mode ?? "mock";
 
   return (
     <main>
@@ -199,9 +211,11 @@ export default function Home() {
             </button>
           </li>
         </ol>
-        <span className={`kit-mode${mode === "live" ? " live" : ""}`}>
+        <span className={`kit-mode${mode === "live" || claudeLive ? " live" : ""}`}>
           {mode === "live" ? (
             `Live, cap ${config?.maxPerSession} USDC`
+          ) : claudeLive ? (
+            "Live: Claude"
           ) : (
             <>
               Demo<span className="kit-long">: made-up data</span>, no spend
@@ -234,14 +248,19 @@ export default function Home() {
           )}
         </div>
         <div className="header-actions">
-          <button onClick={runAll} disabled={!!busy}>
-            {runningAll ? "Running..." : "Run the whole demo"}
+          <button onClick={runAll} disabled={!!busy || !config}>
+            {runningAll ? "Running..." : claudeLive ? "Check my concepts" : "Run the whole demo"}
           </button>
         </div>
       </header>
 
       <section className="card" ref={briefRef}>
         <h2>The brief</h2>
+        {config && !claudeLive && mode === "mock" && (brand !== scenario.brief.brand || objective !== scenario.brief.objective) && (
+          <p className="hint">
+            The demo only knows its made-up brand. To check your own concepts, add <code>ANTHROPIC_API_KEY</code> to <code>.env.local</code> and restart.
+          </p>
+        )}
         <div className="grid tight">
           <label>
             Brand
@@ -336,8 +355,10 @@ export default function Home() {
         <ol className="steps">
           {steps.map((s, i) => {
             const r = results[s.id];
-            const isNext = !r && i === nextIdx;
-            const blocked = i > 1 && !conversationId;
+            const isNext = !r && (keyOnly && s.id === "design" ? !!results.review : i === nextIdx);
+            const blocked = i > 2 && !conversationId;
+            // Without Flashpoint, the later steps would only show made-up shoppers.
+            if (keyOnly && s.id !== "review" && s.id !== "design") return null;
             return (
               <li key={s.id} className={r ? "done" : isNext ? "next" : ""}>
                 <div className="step-head">
@@ -354,14 +375,16 @@ export default function Home() {
                     {busy === s.id ? "Working..." : r ? "Run again" : s.button}
                   </button>
                 </div>
-                {r && (
+                {r?.review && <ReviewView r={r.review} />}
+                {r?.handoff && <Handoff prompt={r.handoff} />}
+                {r && !r.handoff && (
                   <details>
                     <summary>
-                      Agent reply{r.mode === "live" ? `, ${r.costUsdc.toFixed(2)} USDC` : ""}
+                      {r.usage ? "Prompt and usage" : "Agent reply"}{r.mode === "live" && r.usage ? `, ${r.usage.searches} search${r.usage.searches === 1 ? "" : "es"}, ${Math.round(r.usage.inputTokens / 1000)}K tokens in` : r.mode === "live" ? `, ${r.costUsdc.toFixed(2)} USDC` : ""}
                     </summary>
                     <pre>{r.text}</pre>
                     <details>
-                      <summary>Brief sent to Flashpoint</summary>
+                      <summary>{r.usage ? "Prompt sent to Claude" : "Brief sent to Flashpoint"}</summary>
                       <pre className="brief">{r.brief}</pre>
                     </details>
                   </details>

@@ -1,9 +1,12 @@
 // Runs the whole flow in mock mode and checks the scorecard. No network, no spend.
 //   npm test
 process.env.FLASHPOINT_MODE = "mock";
+process.env.CLAUDE_MODE = "mock";
 process.env.MOCK_DELAY_MS = "0";
 
 import { runStep, STUDY_STEPS, buildBrief, type StudyInput } from "../lib/study";
+import { getClaudeMode } from "../lib/claude";
+import { readReviews } from "../lib/review";
 import { SAMPLE_BRIEF, SAMPLE_CONCEPTS } from "../data/concepts";
 import { SCENARIOS, DEFAULT_SCENARIO } from "../lib/scenarios";
 import { checkPanelArgs } from "../lib/mock";
@@ -22,6 +25,7 @@ for (const step of STUDY_STEPS) {
   input.conversationId = r.conversationId;
   input.surveyId = r.surveyId;
   if (r.scorecard) input.scorecard = r.scorecard;
+  if (r.review) input.review = r.review;
   if (r.localTaste) input.localTaste = r.localTaste;
 }
 
@@ -80,6 +84,45 @@ check(oldNameRejected, "panel rejects the old create_and_run action name");
 let newNameOk = true;
 try { checkPanelArgs({ action: "synth_create_and_run", name: "x", num_respondents: 10, research_objective: "x", survey_id: "s" }); } catch { newNameOk = false; }
 check(newNameOk, "panel accepts synth_create_and_run");
+
+// A pasted key turns Claude on locally, but not on a public Vercel URL.
+const saved = { ...process.env };
+const mode = (e: Record<string, string>) => {
+  for (const k of ["CLAUDE_MODE", "ANTHROPIC_API_KEY", "VERCEL"]) delete process.env[k];
+  Object.assign(process.env, e);
+  return getClaudeMode();
+};
+check(mode({}) === "mock", "no key: demo");
+check(mode({ ANTHROPIC_API_KEY: "k" }) === "live", "a pasted key is enough on your computer");
+check(mode({ ANTHROPIC_API_KEY: "k", VERCEL: "1" }) === "mock", "on Vercel a key alone stays in demo");
+check(mode({ ANTHROPIC_API_KEY: "k", VERCEL: "1", CLAUDE_MODE: "live" }) === "live", "on Vercel CLAUDE_MODE=live opts in");
+check(mode({ ANTHROPIC_API_KEY: "k", CLAUDE_MODE: "mock" }) === "mock", "CLAUDE_MODE=mock keeps the demo");
+
+// With Claude on and no Flashpoint wallet, every survey step hands back the prompt, never demo shoppers.
+mode({ ANTHROPIC_API_KEY: "k" });
+for (const step of STUDY_STEPS.filter((x) => x !== "review")) {
+  const h = await runStep(step, { ...input });
+  check(!!h.handoff && !h.scorecard && h.handoff.includes(SAMPLE_CONCEPTS[0].name), `${step}: survey prompt instead of made-up shoppers`);
+}
+const feed = await runStep("results", { ...input, demo: true });
+check(!!feed.scorecard, "the demo feed still works with a Claude key");
+Object.assign(process.env, saved);
+for (const k of ["CLAUDE_MODE", "ANTHROPIC_API_KEY", "VERCEL"]) if (!(k in saved)) delete process.env[k];
+
+// Reading Claude's review.
+const row = (id: string, similar: unknown[] = []) => ({ id, readsAs: "r", strength: "s", risk: "k", fix: "f", belief: "b", question: "q", similar });
+const reply = (concepts: unknown[]) => "```json\n" + JSON.stringify({ concepts, overlap: "o" }) + "\n```";
+const all = SAMPLE_CONCEPTS.map((c) => row(c.id));
+const rv = readReviews(
+  reply([row("A", [{ what: "x", lesson: "y", url: "https://a.test/one" }, { what: "x", lesson: "y", url: "https://a.test/never-opened" }, { what: "z", lesson: "", url: "javascript:alert(1)" }]), ...all.slice(1)]),
+  SAMPLE_CONCEPTS,
+  ["https://www.a.test/one/"],
+  "web",
+);
+check(rv?.concepts.length === SAMPLE_CONCEPTS.length && rv.concepts[0].similar.length === 2, "reads every concept and drops links that aren't web pages");
+check(rv?.concepts[0].similar.map((x) => x.linkSeen).join() === "true,false", "flags a link the web tools never returned");
+check(readReviews(reply(all.slice(1)), SAMPLE_CONCEPTS, [], "web") === undefined && readReviews("sorry", SAMPLE_CONCEPTS, [], "web") === undefined, "a missing concept or no JSON is an error, not a partial review");
+check(buildBrief("design", { ...input, review: rv }).includes("Suggested question: q"), "the review's questions go into the survey");
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

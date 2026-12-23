@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 // Optional private theme for client demos: NEXT_PUBLIC_THEME=<name> loads
 // public/themes/<name>/theme.css. That folder is git-ignored.
-const theme = process.env.NEXT_PUBLIC_THEME?.replace(/[^a-z0-9-]/gi, "");
+const theme = process.env.NEXT_PUBLIC_THEME?.replace(/[^a-z0-9-]/gi, "") || undefined;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

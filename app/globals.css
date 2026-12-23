@@ -192,3 +192,14 @@ table.mini tr:last-child td { border-bottom: 0; }
 .city-cols { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .theme-head .muted { white-space: nowrap; }
 @media (min-width: 641px) { .steps .step-head { flex-wrap: nowrap; align-items: flex-start; } }
+
+/* The survey prompt, shown when Flashpoint isn't connected */
+.handoff { background: var(--card); border-radius: var(--radius); padding: var(--pad); display: grid; gap: var(--s3); justify-items: start; }
+.handoff p { margin: 0; }
+.handoff details { width: 100%; margin: 0; }
+.handoff .hint { color: var(--muted); font-size: var(--t-sm); }
+
+/* Claude's review */
+.review dl { margin: 0; font-size: var(--t-sm); }
+.review dt { font-family: var(--ui); font-weight: 700; margin-top: var(--s3); }
+.review dd { margin: 0; }

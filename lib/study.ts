@@ -1,5 +1,8 @@
-// The concept-check flow. Each step is one Flashpoint MCP call (local taste is a few).
+// The concept-check flow. The first step uses Claude. Each later one is a Flashpoint MCP call
+// (local taste is a few).
 //
+//   review    -> Claude reviews each concept against the brief, with similar real examples.
+//                No scores, no winner. Works with just a Claude key.
 //   local     -> planning: demographics for each city, then a quick synthetic local
 //                panel on music, vibe, what draws them in and how they feel about
 //                in-store events. Feeds the concept test.
@@ -16,14 +19,17 @@
 // Live cost: about 0.50 USDC per survey step, up to 0.60 for the synthetic run,
 // 0.25 for the deck and 0.01 for chat.
 
-import { getClient, type ToolResult } from "./flashpoint";
+import { getClient, getMode, type ToolResult } from "./flashpoint";
+import { askClaude, getClaudeMode } from "./claude";
+import { handoffPrompt } from "./handoff";
+import { REVIEW_SYSTEM, mockReview, readReviews, reviewForSurvey, reviewPrompt, type ConceptReviews } from "./review";
 import type { Concept } from "@/data/concepts";
 import { extractScorecard, stripScorecard, SCORECARD_SCHEMA_EXAMPLE, type Scorecard } from "./scorecard";
 import { getScenario } from "./scenarios";
 import { extractLocal, stripJson, LOCAL_SCHEMA_EXAMPLE, type LocalTaste } from "./local";
 
-export type StudyStep = "local" | "design" | "synthetic" | "results" | "real" | "ads" | "deck";
-export const STUDY_STEPS: StudyStep[] = ["local", "design", "synthetic", "results", "real", "ads", "deck"];
+export type StudyStep = "review" | "local" | "design" | "synthetic" | "results" | "real" | "ads" | "deck";
+export const STUDY_STEPS: StudyStep[] = ["review", "local", "design", "synthetic", "results", "real", "ads", "deck"];
 
 export type StudyInput = {
   /** Which scenario (see lib/scenarios.ts). Empty means the default pop-up tour. */
@@ -39,12 +45,16 @@ export type StudyInput = {
   syntheticSize?: number;
   /** Real respondents to quote for the confirm step. */
   realSize?: number;
+  /** The demo feed sets this, so it keeps returning sample data when a Claude key is on. */
+  demo?: boolean;
   conversationId?: string;
   surveyId?: string;
   /** Scorecard from the results step, used by ads and deck. */
   scorecard?: Scorecard;
   /** Local taste from the planning step, used to tailor the concept test. */
   localTaste?: LocalTaste;
+  /** Claude's review, whose questions go into the concept test. */
+  review?: ConceptReviews;
 };
 
 export type StepResult = ToolResult & {
@@ -54,6 +64,11 @@ export type StepResult = ToolResult & {
   mode: "mock" | "live";
   scorecard?: Scorecard;
   localTaste?: LocalTaste;
+  review?: ConceptReviews;
+  /** Set instead of made-up answers when the concepts are real and Flashpoint isn't connected. */
+  handoff?: string;
+  /** Claude step only. */
+  usage?: { searches: number; inputTokens: number; outputTokens: number };
 };
 
 export const DEFAULT_CITIES = "Denver, Houston, Phoenix, Minneapolis";
@@ -105,6 +120,8 @@ export function buildBrief(step: StudyStep, input: StudyInput): string {
   const p = sc.prompts;
   const noun = sc.words.concepts;
   switch (step) {
+    case "review":
+      return reviewPrompt(input);
     case "local":
       return [
         `Planning research before we design any ${noun}. Brand: ${input.brand}.`,
@@ -134,6 +151,7 @@ export function buildBrief(step: StudyStep, input: StudyInput): string {
         `- Monadic block per concept, order randomized: show the concept image with its one-liner, then ${p.ratings}`,
         `- Then an image comparison (MaxDiff, subtype image_compare, 2 per set) across all concepts, and an image carousel asking for their single favorite.`,
         `- End with ${p.profile}, so we can split results by segment.`,
+        input.review ? reviewForSurvey(input.review) : "",
         `Run surveycheck and publish readiness. Reply with the question list and the survey_id.`,
       ]
         .filter((l) => l !== "")
@@ -186,6 +204,7 @@ export function buildBrief(step: StudyStep, input: StudyInput): string {
 }
 
 const TOOL_FOR: Record<StudyStep, string> = {
+  review: "claude + web search",
   local: "panel",
   design: "tool_survey",
   synthetic: "panel",
@@ -199,6 +218,14 @@ export async function runStep(step: StudyStep, input: StudyInput): Promise<StepR
   if (!input.objective?.trim()) throw new Error("Add an objective first.");
   if ((input.concepts?.length ?? 0) < 2) throw new Error("Add at least 2 concepts.");
   if (input.concepts.length > 4) throw new Error("Test 4 concepts or fewer, so each gets enough answers.");
+  if (step === "review") return runReview(input);
+
+  // Your concepts are real once Claude is on, so don't show demo shoppers reacting to them.
+  if (!input.demo && getClaudeMode() === "live" && getMode() === "mock") {
+    const prompt = buildBrief("design", input);
+    return { text: "Survey prompt ready. Nothing was sent.", costUsdc: 0, step, tool: TOOL_FOR[step], brief: prompt, mode: "mock", handoff: handoffPrompt(prompt) };
+  }
+
   if (step !== "design" && step !== "local" && !input.conversationId) throw new Error("Run the design step first.");
   if (step === "deck" && !input.scorecard) throw new Error("Get results first.");
 
@@ -261,5 +288,25 @@ async function runLocal(input: StudyInput, brief: string, client: Awaited<Return
     brief: fullBrief,
     mode: client.mode,
     localTaste,
+  };
+}
+
+async function runReview(input: StudyInput): Promise<StepResult> {
+  if (input.concepts.some((c) => !c.name.trim() || !c.oneLiner.trim())) throw new Error("Give every concept a name and one line first.");
+  const prompt = reviewPrompt({ ...input, cities: input.cities?.trim() });
+  const r = await askClaude({ system: REVIEW_SYSTEM, prompt, mock: () => mockReview(input.concepts) });
+  const review = readReviews(r.text, input.concepts, r.seen, r.mode === "live" ? "web" : "demo");
+  if (!review) throw new Error("Claude's review was missing a concept. Try again.");
+  return {
+    text: `Claude reviewed ${review.concepts.length} concepts. Each one has a risk, a fix and a question for real people.`,
+    costUsdc: 0,
+    conversationId: input.conversationId,
+    surveyId: input.surveyId,
+    step: "review",
+    tool: TOOL_FOR.review,
+    brief: prompt,
+    mode: r.mode,
+    review,
+    usage: { searches: r.searches, inputTokens: r.inputTokens, outputTokens: r.outputTokens },
   };
 }
